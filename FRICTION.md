@@ -219,6 +219,83 @@ a `match` on `term::Key` (`Char('q') | Ctrl('c') | Escape => Quit`), and
 - `tests/terminal.py` plays the compiled game on a pseudo-terminal and
   checks the terminal's settings after are as before.
 
+## The agent — against t 0.119.1
+
+What got in the way of writing an agent that learns to walk the maze
+(`agent.t`, `learn.t`, `trial.t`, `a` in `play.t`), on t-libs' `nn`. What
+the library needed is in t-libs' `FRICTION.md`.
+
+### A loop forgets what a lend keeps — gap
+
+`forbid(&mut z, i, walk)` takes `logits: &mut { z: Matrix<f32> | z.cols()
+== 4 }`, a type that says the matrix keeps 4 columns, and its contract says
+it keeps its rows. Once, the caller knows `z`'s shape after the call. In a
+`for` over the walks, it doesn't, from the second time round: "mutable
+lending invalidated facts about the previous value of `z`", and "facts
+from before this loop are not assumed for every iteration". A `for` can't
+say an `invariant`, so `z` is declared with its shape in its type, as
+MNIST found for a local written in a loop:
+
+```text
+let mut z: { z: Matrix<f32> | z.rows() == m && z.cols() == 4 } = actor.forward(x);
+for k in 0..going.len() {
+    forbid(&mut z, k, &walks[k]);
+    let d = draw(&z, k, rng);
+```
+
+The same in `play.t`: after the loop that draws the agent's walk frame by
+frame, which only reads `self`, what was known of `self.maze`'s size from
+before the loop wasn't, so lighting the trail moved into a `&self` method
+that each frame calls.
+
+### 400 constraints per case — gap
+
+In `Learner::update`, `let walk = &mut self.walks[i];` in the loop over the
+walks brought everything known of a walk's maze, its grid's invariants
+among it, into every proof after it, and `ended[r]`, an index of a list of
+512, wasn't proved: "the proof exceeded the solver's limit of 400
+constraints per case". The step moved into a method, `Learner::go`, and
+both are proved.
+
+### `unused_imports` doesn't see refinements — gap
+
+`use nn::Layer;` is needed for `{ n: Net | n.inputs() == FEATURES }`, a
+trait's measures in a refinement; without it, "`inputs` isn't a measure".
+With it, "unused import `Layer`", as the lint doesn't look in refinements.
+An `#[allow(..)]` can't be on a `use`, so `agent.t` and `play.t` say
+`#![allow(unused_imports)]` for the whole module.
+
+### No sort — gap
+
+There's no sort in core, alloc or std: the median of 100 walks' times is
+an insertion sort in `trial.t`. Floats would want `total_cmp`'s order, or
+a comparison passed in.
+
+### Small gaps
+
+- No `saturating_mul` beside `saturating_add`: a walk's limit, `4 *
+  squares`, became `steps / 4 >= squares`.
+- `for _ in 0..50 { .. }` says "cannot infer `T` for this use of
+  `core::ops::Range`" when the variable isn't used: `0..50usize`.
+- An array of refined values, `[right(facing), facing, ..]`, each `{ d:
+  usize | d < 4 }`, is a `[usize; 4]` unless its type is written.
+- `with` is a keyword, so `Adam::with(rate, beta1, beta2, eps)` in `nn`
+  couldn't be (t-lang's backlog has it).
+- An index that can't be proved is an error even in a test that allows
+  `implicit_panics`: `walk.visits[1]` after a step is `walk.visits.get(1)`.
+
+### What worked — works
+
+- Every index in the agent is proved: what it sees (`Walk::see`, a window
+  of squares by `around`, as `maze.t`'s), the rollout's rows `t * WALKS +
+  i`, GAE's backwards loop, Adam's four lists of one length, the losses.
+- A2C in T takes 17 s on one core for 3000 lessons, trials and all; the
+  PyTorch prototype of the same design, its mazes in Python, about a
+  minute. A debug build and a release build give the same bits, so
+  `tests/learn.txt` can say them.
+- `t test` runs a whole lesson in the interpreter, which checks what the
+  checker proved, in about a second.
+
 ## Repros
 
 Each checked with `t check` of 0.76.0, on its own.

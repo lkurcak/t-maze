@@ -1,10 +1,12 @@
 #!/bin/sh
 # Checks t-maze: it type-checks with no warnings (so nothing in it can
 # panic: main.t asks for `implicit_panics`), it's formatted, its tests
-# pass, its output for the mazes below is tests/expected.txt, and the game
-# plays on a terminal (tests/terminal.py). Run from anywhere; `t` must be on
-# PATH, and python3, for the terminal.
-# BLESS=1 rewrites tests/expected.txt with what it writes now.
+# pass, its output for the mazes below is tests/expected.txt, the agent
+# learns as tests/learn.txt says, and the game plays on a terminal
+# (tests/terminal.py). Run from anywhere; `t` must be on PATH, and python3,
+# for the terminal.
+# BLESS=1 rewrites tests/expected.txt and tests/learn.txt with what it
+# writes now.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -27,6 +29,10 @@ transcript() {
 if [ "${BLESS:-}" = 1 ]; then
     transcript t --interp main.t > tests/expected.txt
     echo "wrote tests/expected.txt"
+    t build -o tests/maze main.t
+    tests/maze learn 1000 1 > tests/learn.txt
+    echo "wrote tests/learn.txt"
+    rm tests/maze
     exit 0
 fi
 
@@ -42,6 +48,14 @@ t build -o tests/maze main.t
 transcript tests/maze > tests/actual.txt
 if ! diff -u tests/expected.txt tests/actual.txt; then
     echo "FAIL: the compiled game's output differs from tests/expected.txt"
+    exit 1
+fi
+# The agent learning to walk mazes, compiled only: the interpreter would
+# take minutes for its trials (`t test` runs a lesson there). A run from a
+# seed is the same to the bit on every machine.
+tests/maze learn 1000 1 > tests/actual.txt
+if ! diff -u tests/learn.txt tests/actual.txt; then
+    echo "FAIL: the agent's learning differs from tests/learn.txt"
     exit 1
 fi
 python3 -I tests/terminal.py tests/maze

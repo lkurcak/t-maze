@@ -30,6 +30,8 @@ On a terminal, the maze fills it:
   with the fewest steps, in gold (orange through mud);
 - `d` does the same with Dijkstra's algorithm, which finds the quickest
   way: it spreads more slowly through mud;
+- `a` lets an agent that learned to walk mazes walk from where you are
+  (below);
 - `n` is a new maze, and `q`, Escape or Ctrl-C stops.
 
 Once you're out, it says how long you took, against the quickest way.
@@ -39,8 +41,56 @@ the same each time; with no seed, a new one each run; with no size, as big
 as the terminal. When its output isn't a terminal, it writes the maze as
 text, with the way with the fewest steps, and the quickest.
 
-Nothing in it can panic: `main.t` asks for the `implicit_panics` lint, and
-the checker proves every index and every bit of arithmetic in range.
+The game can't panic: `main.t` asks for the `implicit_panics` lint, and
+the checker proves every index and every bit of arithmetic in range. The
+agent's networks, t-libs' `nn`, say they can, if a batch is the wrong
+shape, and their shapes are proved too, so they don't.
+
+## An agent that learns to walk it
+
+`a` lets an agent walk from where you are. It sees what someone walking
+the maze in the dark with a lamp and a piece of chalk would: the squares
+around it, 3 by 3, with their passages and mud and how often it's been
+on each; how far the way out is, across and down; and which way it last
+stepped. It doesn't see the rest, so it can't plan a way out: it learned
+what to make of what it sees, by trial and error, on thousands of mazes
+of every size up to 20 by 12. The first `a` teaches it, which takes about
+20 seconds, and it's kept until you quit.
+
+`maze learn [LESSONS [SEED]]` teaches it and says how it does as it
+learns, on 100 mazes 20 by 10 it never learns on, against someone keeping
+a hand on the wall, and a random walk:
+
+```text
+$ maze learn
+A hand on the wall gets out of 100, taking 4.23 times as long as the quickest way (the median 4.08).
+A random walk gets out of 26, taking 54.89 times as long (the median 56.04).
+After 500 lessons, 256000 steps of 1322 walks (805 out): out of 95, taking 11.48 times as long (the median 6.63).
+After 1000 lessons, 512000 steps of 4743 walks (4095 out): out of 100, taking 3.33 times as long (the median 2.53).
+...
+After 3000 lessons, 1536000 steps of 27519 walks (26769 out): out of 100, taking 2.93 times as long (the median 2.09).
+```
+
+That's 17 seconds on one core, and the same to the bit on every machine.
+From seeds 1 to 8, after 3000 lessons it gets out of 99 or 100, taking
+2.65 to 3.28 times as long as the quickest way (the median 1.90 to 2.52).
+A hand on the wall always gets out (from the start, a corner, it follows
+the outer wall, which the way out's corner is on), at 4.23.
+
+It's an actor-critic, A2C with GAE, on t-libs'
+[nn](https://github.com/lkurcak/t-libs/tree/main/nn): two networks of two
+hidden layers of 128, one giving a chance for each way to step, the other
+guessing how long the rest of the walk will take; each step costs the time
+it takes. `learn.t` says how, `agent.t` what it sees, `trial.t` how it's
+tried.
+
+The design was chosen with a prototype in PyTorch first. DQN didn't learn
+it: a greedy policy of what it sees goes round in circles, as two squares
+can look the same, and with a step costing 1, everything more than a few
+hundred steps from the way out is worth the same to it. A policy that draws
+its steps doesn't, and does better than any rule that picks one. A view 5
+by 5 learned more slowly than 3 by 3, and from one seed in three, not at
+all.
 
 ## How it works
 
@@ -65,6 +115,7 @@ the checker proves every index and every bit of arithmetic in range.
   next frame or a key, whichever comes first.
 - `keys.t`: what the keys do; t-libs' `term` reads them, arrows included.
   Random numbers are t-libs' `rand`.
+- `agent.t`, `learn.t`, `trial.t`: the agent, above.
 
 ## Running it
 
@@ -76,6 +127,8 @@ t build -o maze main.t
 
 `tests/run.sh` runs what CI runs: `t check --deny-warnings`, `t fmt
 --check`, `t test`, the text output for a few mazes against
-`tests/expected.txt` (interpreted and compiled), and `tests/terminal.py`, which
-plays the compiled game on a pseudo-terminal and checks the terminal's put
-back as it was. `BLESS=1 tests/run.sh` rewrites the expected output.
+`tests/expected.txt` (interpreted and compiled), the agent learning for
+1000 lessons against `tests/learn.txt` (compiled), and `tests/terminal.py`,
+which plays the compiled game on a pseudo-terminal, the agent too, and
+checks the terminal's put back as it was. `BLESS=1 tests/run.sh` rewrites
+the expected output.

@@ -23,11 +23,14 @@ use maze::Maze;
 use rand::Rng;
 use search::{Found, Kind};
 
+mod agent;
 mod draw;
 mod keys;
+mod learn;
 mod maze;
 mod play;
 mod search;
+mod trial;
 
 /// How many passages in a hundred, beyond those of a perfect maze, to
 /// knock through: enough that there's more than one way, so mud can make
@@ -42,6 +45,12 @@ fn main(os: Os) -> Result<(), Error> {
     let mut input = os.stdin;
     let mut out = os.stdout;
     let mut err = os.stderr;
+    if os.args.get(0) == Some("learn") {
+        let Some((lessons, seed)) = lessons(os.args) else {
+            return err.line("usage: maze learn [LESSONS [SEED]], each a whole number");
+        };
+        return teach(&mut out, lessons, seed);
+    }
     let Some(asked) = asked(os.args) else {
         return err.line(
             "usage: maze [WIDTH HEIGHT [SEED]], each a whole number, WIDTH and HEIGHT at least 1",
@@ -74,6 +83,85 @@ fn asked(args: std::env::Args) -> Option<Asked> {
         return None;
     }
     Some(Asked { size: Some(size), seed })
+}
+
+/// Reads `learn`'s command line: how many lessons, and from what seed.
+fn lessons(args: std::env::Args) -> Option<(u64, u64)> {
+    let mut words = args.iter().skip(1);
+    let lessons = match words.next() {
+        Some(n) => n.parse::<u64>().ok()?,
+        None => learn::LESSONS,
+    };
+    let seed = match words.next() {
+        Some(s) => s.parse::<u64>().ok()?,
+        None => 1,
+    };
+    if words.next().is_some() {
+        return None;
+    }
+    Some((lessons, seed))
+}
+
+/// How often it's tried on the mazes it never learns on, in lessons.
+const EVERY: u64 = 500;
+
+/// Teaches an agent to walk mazes, `lessons` lessons from `seed`, saying
+/// how it does as it learns, against a hand on the wall and a random walk;
+/// then shows a walk of its.
+fn teach(out: &mut Stdout, lessons: u64, seed: u64) -> Result<(), Error> {
+    let w = trial::WIDTH;
+    let h = trial::HEIGHT;
+    let n = trial::TRIALS;
+    let limit = trial::LIMIT * (w * h) as u64;
+    out.line(&f"An agent learns to walk mazes it has never seen, from seed {seed}.")?;
+    out.line(
+        &f"It's tried on {n} new mazes {w} squares wide and {h} high, each walk stopped after {limit} steps.",
+    )?;
+    let quickest = trial::quickest(&trial::mazes());
+    let s = trial::score(&trial::wall(trial::mazes()), &quickest);
+    out.line(
+        &f"A hand on the wall gets out of {s.out}, taking {s.mean:.2} times as long as the quickest way (the median {s.median:.2}).",
+    )?;
+    let s = trial::score(&trial::random(trial::mazes(), &mut Rng::new(seed)), &quickest);
+    out.line(
+        &f"A random walk gets out of {s.out}, taking {s.mean:.2} times as long (the median {s.median:.2}).",
+    )?;
+    let mut learner = learn::Learner::new(Rng::new(seed));
+    let mut tries = Rng::new(seed);
+    let mut lesson: u64 = 0;
+    while lesson < lessons {
+        learner.update();
+        lesson = lesson + 1;
+        if lesson % EVERY == 0 || lesson == lessons {
+            let walks = trial::agent(learner.actor(), trial::mazes(), &mut tries);
+            let s = trial::score(&walks, &quickest);
+            let steps = learner.steps;
+            let walked = learner.walked;
+            let got = learner.out;
+            out.line(
+                &f"After {lesson} lessons, {steps} steps of {walked} walks ({got} out): out of {s.out}, taking {s.mean:.2} times as long (the median {s.median:.2}).",
+            )?;
+        }
+    }
+    let walks = trial::agent(learner.actor(), trial::mazes(), &mut tries);
+    let Some(walk) = walks.first() else { return Ok(()) };
+    let maze = &walk.maze;
+    let mut lit = draw::lights(maze, None, 0, 0, false);
+    for v in 0..lit.len() {
+        if v < walk.visits.len() && walk.visits[v] > 0 {
+            lit.set(v, draw::Lit::Way);
+        }
+    }
+    let mut text = String::new();
+    draw::picture(&mut text, maze, &lit, maze.start(), false);
+    out.put(text.as_str())?;
+    let q = match quickest.first() {
+        Some(q) => *q,
+        None => 0,
+    };
+    let steps = walk.steps;
+    let time = walk.time;
+    out.line(&f"Its walk of the first: {steps} steps, taking {time}; the quickest way takes {q}.")
 }
 
 /// Writes a maze `width` by `height` from `rng`, as text, and the way with
