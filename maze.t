@@ -100,6 +100,11 @@ impl Maze {
         Some(Maze { squares })
     }
 
+    /// The same maze again.
+    pub fn copy(&self) -> { m: Maze | m.width() == self.width() && m.height() == self.height() }
+    with alloc
+    { Maze { squares: self.squares.copy() } }
+
     /// How many squares wide it is.
     #[measure]
     pub fn width(&self) -> usize { self.squares.width() }

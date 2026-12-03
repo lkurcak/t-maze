@@ -15,6 +15,8 @@ pub enum Key {
     Fewest,
     /// Search for the quickest way: `d`, for Dijkstra.
     Quickest,
+    /// Let the agent walk from where you are: `a`.
+    Agent,
     /// A new maze: `n`.
     New,
     /// Stop: `q`, escape, or Ctrl-C.
@@ -31,6 +33,7 @@ pub fn read(raw: &mut Raw<'_>, clock: Clock) -> Result<Key, Error> {
         Pressed::Left | Char('h') => Key::Go(Dir::Left),
         Char('b') => Key::Fewest,
         Char('d') => Key::Quickest,
+        Char('a') => Key::Agent,
         Char('n') => Key::New,
         Char('q') | Ctrl('c') | Pressed::Escape => Key::Quit,
         _ => Key::Other,

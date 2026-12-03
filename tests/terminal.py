@@ -1,6 +1,7 @@
 """Plays the game on a pseudo-terminal: walks, searches both ways, starts
-a new maze, gets out of a small one, and quits; then checks that it
-stopped cleanly and put the terminal back as it was.
+a new maze, lets the agent learn and walk, gets out of a small one, and
+quits; then checks that it stopped cleanly and put the terminal back as it
+was.
 
     python3 -I tests/terminal.py tests/maze
 """
@@ -20,7 +21,8 @@ ESC = "\x1b"
 
 def play(argv, keys, rows=24, cols=80):
     """Runs `argv` on a terminal `cols` by `rows`, typing `keys`, each a
-    string, or a number of seconds to wait; gives its output, and how it
+    string, or a number of seconds to wait, or a pair of text to wait for
+    and the most seconds to wait for it; gives its output, and how it
     stopped, and the terminal's settings before and after."""
     pid, fd = pty.fork()
     if pid == 0:
@@ -43,10 +45,17 @@ def play(argv, keys, rows=24, cols=80):
                     return
                 out += data
 
+    def read_until(text, seconds):
+        end = time.time() + seconds
+        while text.encode() not in out and time.time() < end:
+            read_for(0.1)
+
     read_for(0.5)
     for k in keys:
         if isinstance(k, (int, float)):
             read_for(k)
+        elif isinstance(k, tuple):
+            read_until(*k)
         else:
             os.write(fd, k.encode())
             read_for(0.2)
@@ -94,6 +103,21 @@ def main():
     check("it said how far the fewest steps are", any("the fewest steps:" in f for f in shown))
     check("it searched for the quickest way", any("Searching for the quickest way" in f for f in shown))
     check("a new maze starts afresh", "Steps 0, time 0." in shown[-1])
+    # The agent: it learns, saying how far it's got, then walks out of the
+    # maze from where you are; any key but `q` is back to your walk.
+    took = time.time()
+    text, status, _, after = play(
+        [exe, "12", "6", "42"], ["a", ("any other key: back to your walk", 300), "x", "q"]
+    )
+    took = time.time() - took
+    check("it stopped cleanly", os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0)
+    shown = frames(text)
+    check("the agent learned", any("lesson 2950 of 3000" in f for f in shown))
+    check("the agent walked", any("The agent walks" in f for f in shown))
+    check("the agent got out", any("The agent got out in" in f for f in shown))
+    check("it's back to your walk", "Steps 0, time 0." in shown[-1])
+    check("the terminal's as it was", before == after)
+    print(f"the agent learned and walked in {took:.0f} s")
     # A maze two squares wide and one high: one step east is the way out.
     # Then escape, on its own, quits.
     text, status, _, after = play([exe, "2", "1", "3"], [right, ESC])

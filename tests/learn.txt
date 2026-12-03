@@ -1,0 +1,28 @@
+An agent learns to walk mazes it has never seen, from seed 1.
+It's tried on 100 new mazes 20 squares wide and 10 high, each walk stopped after 2000 steps.
+A hand on the wall gets out of 100, taking 4.23 times as long as the quickest way (the median 4.08).
+A random walk gets out of 26, taking 54.89 times as long (the median 56.04).
+After 500 lessons, 256000 steps of 1322 walks (805 out): out of 95, taking 11.48 times as long (the median 6.63).
+After 1000 lessons, 512000 steps of 4743 walks (4095 out): out of 100, taking 3.33 times as long (the median 2.53).
+#########################################
+#@  #ooooo ~#~~~~~~~  #~#           #ooo#
+#o# #o###o###~###~### #~# # # ##### #o###
+#ooooo# #o ~#~~~#~  #~#~# # # #ooooooooo#
+####### #o# #~#~#~#####~# # ###o#o#o#o###
+# #   # #o#  ~#~~~~~  #~  # #ooo#o#o#ooo#
+# # # # #o#######~### # # # #########o###
+#~  #~  #o# #~#  Ooo#     #   #~ ooOoooo#
+### #~# #o# # ###O### ####### ###o#o#o#o#
+#~~~~~#~~OoooooOOO# #   #  ooooOoo#o#o#o#
+#~#####~##### # #O# # ### #o#####o#######
+#~~~#~#~  #     #O~~#      o#  ~#O#  ~~~#
+# # #~###########O### #####o# ###O###~###
+# # #~~~#~     ~#O#  ooooooo# #  O~~#OOO#
+### #~####### # #o###o# ##### # #O###O#O#
+#~~~~~  # # #   #ooOoo#       # #OOOOO#O#
+#~#~# ### # ### #o#o##### ##### ###o###o#
+#~~~# #       #  o#o#ooo#     #~#~ o#Ooo#
+#~#~# # ### #####o#o#o### # # ###~#o#o###
+#~#~#~  #   #    o#ooooo#   #~  #~#o#ooE#
+#########################################
+Its walk of the first: 152 steps, taking 233; the quickest way takes 88.

@@ -1,16 +1,21 @@
 //! The game, on a terminal: the maze, drawn again after each key, and
 //! searches spreading over it a frame at a time.
+// `Layer` is used only in a refinement, which `unused_imports` doesn't see.
+#![allow(unused_imports)]
 
 use alloc::string::String;
 use core::fmt::Write;
 use core::num::{checked_mul, saturating_add};
 use core::time::Duration;
 use graph::Graph;
+use nn::Layer;
 use std::io::{Error, Raw, Size, Stdout};
 use std::time::Clock;
 
+use crate::agent::{self, FEATURES, Net};
 use crate::draw::{self, Lit};
 use crate::keys::{self, Key};
+use crate::learn::{self, Learner};
 use crate::maze::Maze;
 use crate::search::{self, plural, Found, Kind};
 use alloc::list::List;
@@ -23,7 +28,10 @@ const FRAMES: u64 = 60;
 const FRAME_MS: u64 = 30;
 
 /// What the keys do, under the maze.
-const HELP: &str = "arrows or hjkl: walk   b: fewest steps   d: quickest   n: new maze   q: quit";
+const HELP: &str = "arrows/hjkl: walk  b: fewest steps  d: quickest  a: agent  n: new  q: quit";
+
+/// The agent, once it has learned: its actor, which chooses its steps.
+type Actor = { n: Net | n.inputs() == FEATURES && n.outputs() == 4 };
 
 /// Plays mazes on the terminal until you quit: each `size` squares, if
 /// that's given, or as big as fits. Keys come from `raw`, and `clock`
@@ -36,6 +44,8 @@ pub fn play(
     size: Option<(usize, usize)>,
 ) -> Result<(), Error> {
     let mut screen = Screen::enter(out)?;
+    // The agent learns the first time it's asked to walk, and is kept.
+    let mut agent: Option<Actor> = None;
     loop {
         let (width, height) = match size {
             Some(s) => s,
@@ -52,7 +62,7 @@ pub fn play(
         let you = maze.start();
         let mut game = Game { maze, graph, you, steps: 0, time: 0, found: None };
         screen.clear()?;
-        if !game.play(screen.out(), raw, clock)? {
+        if !game.play(screen.out(), raw, clock, &mut agent, rng)? {
             return Ok(());
         }
     }
@@ -86,7 +96,14 @@ struct Game {
 impl Game {
     /// Plays this maze until you're out, or a key says to stop: `true` for
     /// another maze, `false` to stop.
-    fn play(&mut self, out: &mut Stdout, raw: &mut Raw<'_>, clock: Clock) -> Result<bool, Error> {
+    fn play(
+        &mut self,
+        out: &mut Stdout,
+        raw: &mut Raw<'_>,
+        clock: Clock,
+        agent: &mut Option<Actor>,
+        rng: &mut Rng,
+    ) -> Result<bool, Error> {
         loop {
             let lit = draw::lights(&self.maze, self.found.as_ref(), 0, 0, true);
             let mut line = String::new();
@@ -96,7 +113,7 @@ impl Game {
                     &f"  From here, {about(f.kind)}: {f.steps} step{plural(f.steps == 1)}, taking {f.time}.",
                 ).unwrap();
             }
-            self.show(out, &lit, line.as_str(), HELP)?;
+            self.show(out, &lit, self.you, line.as_str(), HELP)?;
             match keys::read(raw, clock)? {
                 Key::Go(d) => {
                     let (x, y) = self.maze.place(self.you);
@@ -117,6 +134,15 @@ impl Game {
                 },
                 Key::Quickest => {
                     if !self.search(out, raw, clock, Kind::Quickest)? {
+                        return Ok(false);
+                    }
+                },
+                Key::Agent => {
+                    if agent.is_none() {
+                        *agent = self.learn(out, raw, clock)?;
+                    }
+                    let Some(actor) = agent else { return Ok(false) };
+                    if !self.agent(out, raw, clock, actor, rng)? {
                         return Ok(false);
                     }
                 },
@@ -154,7 +180,7 @@ impl Game {
             };
             let since = if upto > band { upto - band } else { 0 };
             let lit = draw::lights(&self.maze, Some(&found), upto, since, false);
-            self.show(out, &lit, line.as_str(), HELP)?;
+            self.show(out, &lit, self.you, line.as_str(), HELP)?;
             if raw.wait(start.add(Duration::from_millis(k * FRAME_MS)))? {
                 go_on = keys::read(raw, clock)? != Key::Quit;
                 break;
@@ -163,6 +189,103 @@ impl Game {
         }
         self.found = Some(found);
         Ok(go_on)
+    }
+
+    /// Teaches the agent, saying how far it's got: its actor, or `None`
+    /// if a key said to stop.
+    fn learn(
+        &mut self,
+        out: &mut Stdout,
+        raw: &mut Raw<'_>,
+        clock: Clock,
+    ) -> Result<Option<Actor>, Error> with {alloc, panic} {
+        let lit = draw::lights(&self.maze, None, 0, 0, false);
+        let mut learner = Learner::new(Rng::new(1));
+        for lesson in 0..learn::LESSONS {
+            if lesson % 50 == 0 {
+                let line = String::of(
+                    &f"The agent is learning to walk mazes it hasn't seen: lesson {lesson} of {learn::LESSONS}.",
+                );
+                self.show(out, &lit, self.you, line.as_str(), "q: quit")?;
+                if raw.wait(clock.now())? && keys::read(raw, clock)? == Key::Quit {
+                    return Ok(None);
+                }
+            }
+            learner.update();
+        }
+        Ok(Some(learner.into_actor()))
+    }
+
+    /// The agent walks from where you are, a frame at a time, until it's
+    /// out, or has walked too long; then shows its way until a key:
+    /// `false` if that key said to stop.
+    fn agent(
+        &mut self,
+        out: &mut Stdout,
+        raw: &mut Raw<'_>,
+        clock: Clock,
+        actor: &mut Actor,
+        rng: &mut Rng,
+    ) -> Result<bool, Error> with {alloc, panic} {
+        let (walk, way) = agent::walk(actor, self.maze.copy(), self.you, rng);
+        // Several steps a frame, for a long walk, so it takes a few seconds
+        // at most.
+        let per = way.len() / 150 + 1;
+        let line = String::from("The agent walks, seeing only the squares around it...");
+        let start = clock.now();
+        let mut shown: usize = 0;
+        let mut frame: u64 = 1;
+        while shown < way.len() {
+            shown = if way.len() - shown > per { shown + per } else { way.len() };
+            let (lit, at) = self.trail(&way, shown);
+            self.show(out, &lit, at, line.as_str(), HELP)?;
+            // A walk has no more frames than 151, but the checker can't
+            // count them.
+            let ms = if frame < 10_000 { frame * FRAME_MS } else { 300_000 };
+            if raw.wait(start.add(Duration::from_millis(ms)))? {
+                if keys::read(raw, clock)? == Key::Quit {
+                    return Ok(false);
+                }
+                break;
+            }
+            frame = saturating_add(frame, 1);
+        }
+        let (lit, at) = self.trail(&way, way.len());
+        let best = search::search(&self.maze, &self.graph, self.you, Kind::Quickest);
+        let mut line = String::new();
+        if walk.out() {
+            line.put(
+                &f"The agent got out in {walk.steps} step{plural(walk.steps == 1)}, taking {walk.time}; ",
+            ).unwrap();
+        } else {
+            line.put(&f"The agent didn't get out in {walk.steps} steps; ").unwrap();
+        }
+        line.put(&f"the quickest way from here takes {best.time}.").unwrap();
+        self.show(out, &lit, at, line.as_str(), "q: quit   any other key: back to your walk")?;
+        Ok(keys::read(raw, clock)? != Key::Quit)
+    }
+
+    /// The squares lit for the first `k` squares of `way`, and the last of
+    /// them, where the agent's got to: where you are, if none.
+    fn trail(
+        &self,
+        way: &List<usize>,
+        k: usize,
+    ) -> (
+        { l: List<Lit> | l.len() == self.maze.width() * self.maze.height() },
+        { v: usize | v < self.maze.width() * self.maze.height() },
+    ) with alloc {
+        let n = self.maze.squares();
+        let mut lit = draw::lights(&self.maze, None, 0, 0, false);
+        let mut at: { v: usize | v < n } = self.you;
+        for i in 0..way.len() {
+            let v = way[i];
+            if i < k && v < n {
+                lit.set(v, Lit::Seen);
+                at = v;
+            }
+        }
+        (lit, at)
     }
 
     /// You're out: says how quick that was, against the quickest way,
@@ -182,22 +305,23 @@ impl Game {
                 &f"The quickest way takes {best.time}, in {best.steps} step{plural(best.steps == 1)}.",
             ).unwrap();
         }
-        self.show(out, &lit, line.as_str(), "q: quit   any other key: another maze")?;
+        self.show(out, &lit, self.you, line.as_str(), "q: quit   any other key: another maze")?;
         Ok(keys::read(raw, clock)? != Key::Quit)
     }
 
-    /// Draws the maze lit as `lit` says, and the lines `status` and `help`
-    /// under it.
+    /// Draws the maze lit as `lit` says, with you, or the agent, on square
+    /// `at`, and the lines `status` and `help` under it.
     fn show(
         &self,
         out: &mut Stdout,
         lit: &{ l: List<Lit> | l.len() == self.maze.width() * self.maze.height() },
+        at: { v: usize | v < self.maze.width() * self.maze.height() },
         status: &str,
         help: &str,
     ) -> Result<(), Error> {
         // To the top left corner, and draw over what's there.
         let mut s = String::from("\u{1b}[H");
-        draw::picture(&mut s, &self.maze, lit, self.you, true);
+        draw::picture(&mut s, &self.maze, lit, at, true);
         s.push_str(status);
         // Clear the rest of each line.
         s.push_str("\u{1b}[K\n");
