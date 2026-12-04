@@ -1,7 +1,5 @@
 //! The game, on a terminal: the maze, drawn again after each key, and
 //! searches spreading over it a frame at a time.
-// `Layer` is used only in a refinement, which `unused_imports` doesn't see.
-#![allow(unused_imports)]
 
 use alloc::string::String;
 use core::fmt::Write;

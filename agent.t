@@ -9,8 +9,6 @@
 //! always in the bottom right corner; and which way it last stepped. It
 //! doesn't see the rest of the maze, so it can't plan a way out: it
 //! learns what to make of what it sees.
-// `Layer` is used only in refinements, which `unused_imports` doesn't see.
-#![allow(unused_imports)]
 
 use alloc::list::List;
 use core::num::{Float, saturating_add};
