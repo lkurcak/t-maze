@@ -257,13 +257,15 @@ among it, into every proof after it, and `ended[r]`, an index of a list of
 constraints per case". The step moved into a method, `Learner::go`, and
 both are proved.
 
-### `unused_imports` doesn't see refinements — gap
+### `unused_imports` doesn't see refinements — fixed in 0.124.0
 
 `use nn::Layer;` is needed for `{ n: Net | n.inputs() == FEATURES }`, a
 trait's measures in a refinement; without it, "`inputs` isn't a measure".
 With it, "unused import `Layer`", as the lint doesn't look in refinements.
-An `#[allow(..)]` can't be on a `use`, so `agent.t` and `play.t` say
-`#![allow(unused_imports)]` for the whole module.
+An `#[allow(..)]` can't be on a `use`, so `agent.t` and `play.t` said
+`#![allow(unused_imports)]` for the whole module. Fixed in t 0.124.0 (step
+116): a trait's `use` that a refinement's measure needs counts as used, and
+both modules allow nothing.
 
 ### No sort — gap
 
