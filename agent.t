@@ -45,11 +45,7 @@ pub const WAYS: [Dir; 4] = [Dir::Up, Dir::Down, Dir::Left, Dir::Right];
 
 /// Its networks: from what it sees, through two layers of 128, to a value
 /// for each way it can step, or to one value for how it's doing.
-pub type Net = Seq<
-    f32,
-    Linear<f32>,
-    Seq<f32, Relu<f32>, Seq<f32, Linear<f32>, Seq<f32, Relu<f32>, Linear<f32>>>>,
->;
+pub type Net = Seq<Linear<f32>, Seq<Relu<f32>, Seq<Linear<f32>, Seq<Relu<f32>, Linear<f32>>>>>;
 
 /// How wide its networks' hidden layers are.
 const HIDDEN: usize = 128;

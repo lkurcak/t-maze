@@ -1,9 +1,9 @@
 libraries = ["alloc", "std"]
 
 [dependencies]
-grid = { git = "https://github.com/lkurcak/t-libs", rev = "d90e1456963f34b1784b481047ba746bf31c8345", subdirectory = "grid" }
-graph = { git = "https://github.com/lkurcak/t-libs", rev = "d90e1456963f34b1784b481047ba746bf31c8345", subdirectory = "graph" }
-matrix = { git = "https://github.com/lkurcak/t-libs", rev = "d90e1456963f34b1784b481047ba746bf31c8345", subdirectory = "matrix" }
-nn = { git = "https://github.com/lkurcak/t-libs", rev = "d90e1456963f34b1784b481047ba746bf31c8345", subdirectory = "nn" }
-rand = { git = "https://github.com/lkurcak/t-libs", rev = "d90e1456963f34b1784b481047ba746bf31c8345", subdirectory = "rand" }
-term = { git = "https://github.com/lkurcak/t-libs", rev = "d90e1456963f34b1784b481047ba746bf31c8345", subdirectory = "term" }
+grid = { git = "https://github.com/lkurcak/t-libs", rev = "4d9e9c38c4a034f712076cf762380c869711a3d1", subdirectory = "grid" }
+graph = { git = "https://github.com/lkurcak/t-libs", rev = "4d9e9c38c4a034f712076cf762380c869711a3d1", subdirectory = "graph" }
+matrix = { git = "https://github.com/lkurcak/t-libs", rev = "4d9e9c38c4a034f712076cf762380c869711a3d1", subdirectory = "matrix" }
+nn = { git = "https://github.com/lkurcak/t-libs", rev = "4d9e9c38c4a034f712076cf762380c869711a3d1", subdirectory = "nn" }
+rand = { git = "https://github.com/lkurcak/t-libs", rev = "4d9e9c38c4a034f712076cf762380c869711a3d1", subdirectory = "rand" }
+term = { git = "https://github.com/lkurcak/t-libs", rev = "4d9e9c38c4a034f712076cf762380c869711a3d1", subdirectory = "term" }
