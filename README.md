@@ -126,9 +126,9 @@ t build -o maze main.t
 ```
 
 `tests/run.sh` runs what CI runs: `t check --deny-warnings`, `t fmt
---check`, `t test`, the text output for a few mazes against
-`tests/expected.txt` (interpreted and compiled), the agent learning for
-1000 lessons against `tests/learn.txt` (compiled), and `tests/terminal.py`,
-which plays the compiled game on a pseudo-terminal, the agent too, and
-checks the terminal's put back as it was. `BLESS=1 tests/run.sh` rewrites
-the expected output.
+--check`, `t test`, which runs the text output for a few mazes against
+`main.run`, the transcript (compiled, then again interpreted), the agent
+learning for 1000 lessons against `tests/learn.txt` (compiled), and
+`tests/terminal.py`, which plays the compiled game on a pseudo-terminal,
+the agent too, and checks the terminal's put back as it was. `BLESS=1
+tests/run.sh` rewrites the transcript and `tests/learn.txt`.
