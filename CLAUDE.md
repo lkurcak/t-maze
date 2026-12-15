@@ -24,11 +24,12 @@ reinforcement learning on t-libs' `nn`: an agent that learns to walk it.
   what didn't work. A change to what it computes changes `tests/learn.txt`
   (`BLESS=1`), and the README's numbers.
 - `tests/run.sh` runs what CI runs: `t check --deny-warnings`, `t fmt
-  --check`, `t test`, the text transcript of `tests/expected.txt` both
-  interpreted and compiled, the agent learning for 1000 lessons against
-  `tests/learn.txt` (compiled), and `tests/terminal.py` (needs python3), which
-  plays the compiled game on a pseudo-terminal, the agent too. `BLESS=1`
-  rewrites both expected files. The interpreted transcript takes a while.
+  --check`, `t test`, which runs the text transcript, `main.run`,
+  compiled, then the transcript again interpreted, the agent learning for
+  1000 lessons against `tests/learn.txt` (compiled), and
+  `tests/terminal.py` (needs python3), which plays the compiled game on a
+  pseudo-terminal, the agent too. `BLESS=1` rewrites the transcript and
+  `tests/learn.txt`.
 - CI pins a `t` release (`t-version` + `t-sha256` in .github/workflows/t.yml,
   which calls forge's shared t-ci.yml); bump both after a t-lang release.
   t-libs is a git dependency pinned by `rev` in `t.toml`.
