@@ -267,11 +267,11 @@ An `#[allow(..)]` can't be on a `use`, so `agent.t` and `play.t` said
 116): a trait's `use` that a refinement's measure needs counts as used, and
 both modules allow nothing.
 
-### No sort — gap
+### No sort — fixed in 0.148.0
 
-There's no sort in core, alloc or std: the median of 100 walks' times is
-an insertion sort in `trial.t`. Floats would want `total_cmp`'s order, or
-a comparison passed in.
+There was no sort in core, alloc or std, so the median of 100 walks' times
+took an insertion sort in `trial.t`. It's `ratios.sort_by(|a, b|
+a.total_cmp(b))` now.
 
 ### Small gaps
 

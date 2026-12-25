@@ -78,20 +78,9 @@ pub fn score(walks: &List<Walk>, quickest: &List<u64>) -> Score with {alloc, pan
     for i in 0..n {
         sum = sum + ratios[i];
     }
-    sort(ratios.as_mut_slice());
+    ratios.sort_by(|a, b| a.total_cmp(b));
     let median = if n % 2 == 1 { ratios[n / 2] } else { (ratios[n / 2 - 1] + ratios[n / 2]) / 2.0 };
     Score { out, mean: sum / f64::nearest(n), median }
-}
-
-/// Puts `s` in order, least first: an insertion sort, as there are few.
-fn sort(s: &mut [f64]) {
-    for i in 1..s.len() {
-        let mut j = i;
-        while j > 0 && s[j - 1] > s[j] invariant j < s.len() {
-            s.swap(j - 1, j);
-            j = j - 1;
-        }
-    }
 }
 
 /// The agent, `actor`, walking each of `mazes`, all at once, its steps
@@ -215,12 +204,4 @@ fn a_hand_on_the_wall_gets_out() {
     for w in walks.iter() {
         assert(w.out());
     }
-}
-
-#[allow(implicit_panics)]
-#[test]
-fn sort_puts_in_order() {
-    let mut s: [f64; 5] = [3.0, -1.0, 2.5, 3.0, 0.0];
-    sort(&mut s);
-    assert(s[0] == -1.0 && s[1] == 0.0 && s[2] == 2.5 && s[3] == 3.0 && s[4] == 3.0);
 }
