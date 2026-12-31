@@ -1,7 +1,7 @@
 """Plays the game on a pseudo-terminal: walks, searches both ways, starts
-a new maze, lets the agent learn and walk, gets out of a small one, and
-quits; then checks that it stopped cleanly and put the terminal back as it
-was.
+a new maze, lets the agent learn and walk, stops it as it learns, gets out
+of a small one, and quits; then checks that it stopped cleanly and put the
+terminal back as it was.
 
     python3 -I tests/terminal.py tests/maze
 """
@@ -24,12 +24,18 @@ def play(argv, keys, rows=24, cols=80):
     string, or a number of seconds to wait, or a pair of text to wait for
     and the most seconds to wait for it; gives its output, and how it
     stopped, and the terminal's settings before and after."""
+    # It starts once the terminal's size is set, and how it was is known.
+    ready, go = os.pipe()
     pid, fd = pty.fork()
     if pid == 0:
+        os.close(go)
+        os.read(ready, 1)
         os.execv(argv[0], argv)
+    os.close(ready)
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
     before = termios.tcgetattr(fd)
-    out = b""
+    os.close(go)
+    out = bytearray()
 
     def read_for(seconds):
         nonlocal out
@@ -68,7 +74,8 @@ def play(argv, keys, rows=24, cols=80):
             os.kill(pid, 9)
             sys.exit("FAIL: the game didn't stop when told to")
         read_for(0.1)
-    read_for(0.2)
+    # What it wrote last, up to the terminal's end, which stops the read.
+    read_for(10)
     after = termios.tcgetattr(fd)
     os.close(fd)
     return out.decode("utf-8", "replace"), status, before, after
@@ -118,6 +125,11 @@ def main():
     check("it's back to your walk", "Steps 0, time 0." in shown[-1])
     check("the terminal's as it was", before == after)
     print(f"the agent learned and walked in {took:.0f} s")
+    # `q` while it learns stops it there, not when its lessons end.
+    text, status, _, after = play([exe, "12", "6", "42"], ["a", ("lesson 50 of 3000", 60), "q"])
+    check("it stopped cleanly", os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0)
+    check("it stopped as the agent learned", "lesson 2950 of 3000" not in text)
+    check("the terminal's as it was", before == after)
     # A maze two squares wide and one high: one step east is the way out.
     # Then escape, on its own, quits.
     text, status, _, after = play([exe, "2", "1", "3"], [right, ESC])
