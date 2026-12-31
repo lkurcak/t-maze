@@ -214,6 +214,9 @@ a `match` on `term::Key` (`Char('q') | Ctrl('c') | Escape => Quit`), and
 - `raw.wait(deadline)` is exactly a frame loop: draw, then wait for the
   next frame or a key, whichever comes first; a key ends the animation at
   once. Deadlines from the start (`start.add(k * 30 ms)`) don't drift.
+  Since t 0.154.3 it looks for a key even if the deadline is past, so
+  `raw.wait(clock.now())` asks for one between lessons: until then `q` was
+  answered only once the agent had learned them all.
 - A `Discard` guard for the terminal's other screen (`Screen`), dropped on
   every way out of `play`, `?` included, as `Raw` is for raw mode.
 - `tests/terminal.py` plays the compiled game on a pseudo-terminal and
